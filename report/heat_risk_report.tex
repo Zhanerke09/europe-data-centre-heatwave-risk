@@ -1,0 +1,342 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage{cmap}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,booktabs,graphicx,caption,array,tabularx}
+\usepackage[hidelinks]{hyperref}
+\usepackage{xurl}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{./}{../output/}}
+\newcommand{\usd}[1]{USD~#1m}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\title{When One Heatwave Hits Many Data Centres:\\ A Catastrophe Model for Five European Hubs}
+\author{Zhanerke Omiraliyeva}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Data centres in Europe are concentrated in a few cities, and one heatwave can reach several of them in the same week. This report measures how much this matters for insurance. I build a small catastrophe model for Frankfurt, London, Amsterdam, Paris and Dublin with temperatures from 1980 to 2026. The model is run twice, once with independent hubs and once with linked hubs. The average annual loss is the same in both cases. The 1-in-100-year loss is 1.6 times as high when hubs are linked (90\% range 1.2 to 1.7). An insurer that treats the hubs as independent would hold 39\% too little capital for a 1-in-200-year loss and price a reinsurance layer 72\% too low. The loss amounts depend on assumptions about how data centres fail. The ratio for direct losses stays between 1.5 and 1.6 when these assumptions change. If work can move between hubs, the ratio depends strongly on how much of it moves.
+\end{abstract}
+
+\section{Introduction}
+
+Demand for artificial intelligence has increased the need for data centre insurance. Aon raised the capacity of its data centre insurance programme to USD~5 billion in July 2026~\cite{aonprogram}. It also warned that one event can hit many sites at once, because sites are built close to each other and share infrastructure~\cite{aonaccum}. The natural hazards it gives as examples are tornadoes and earthquakes. Heat is not discussed.
+
+Heat is a natural candidate for the same problem. On 18 and 19 July 2022 one heatwave reached Frankfurt, London, Amsterdam and Paris~\cite{uptime}. In London, cooling systems failed in a building used by Google, and part of its cloud service stopped~\cite{google}.
+
+This report asks one question: how much larger is the loss in a very bad year if the hubs are hit together? The answer is then used to price insurance. The model is also run for a warmer climate, for the heat that data centres produce themselves, and for possible future rules.
+
+\section{Related work}
+
+Two recent papers study heat risk at data centres. Patel et al.~\cite{prometheus} estimate how often the outdoor temperature exceeds the cooling design of a site. They assess each site on its own and do not compute annual losses. Paccou and Epelbaum~\cite{paccou} value climate risk facility by facility, and they leave out simultaneous interruptions across facilities. A short literature search found no published model of joint heat losses across several hubs. A full review is still needed before calling the approach new.
+
+The methods used here are standard. Extremes are modelled with peaks over threshold~\cite{coles}, and dependence with a copula~\cite{qrm}.
+
+\section{Data}
+
+\paragraph{Temperature.} Daily maximum temperature comes from the ERA5 reanalysis~\cite{era5}, downloaded from Open-Meteo~\cite{openmeteo} for 1 January 1980 to 31 August 2026. Only June, July and August are used. This gives 47 complete summers with no missing days. Each summer has 92 days and is divided into 13 weeks. The first 12 have seven days and the last one has eight, so every day is used. The highest temperature of each week is kept.
+
+\paragraph{Capacity.} London has 1{,}380~MW and Amsterdam 927~MW of operational capacity, and the five hubs together have about 5{,}200~MW~\cite{cw}. City figures for Frankfurt, Paris and Dublin were not available from the same source. The remaining capacity is split equally and rounded to 964~MW each, so the model uses 5{,}199~MW in total.
+
+\paragraph{Assumptions.} Table~\ref{tab:assump} lists the values that are not estimated from data. They are varied in Section~\ref{sec:sens}.
+
+\begin{table}[ht]
+\centering\small
+\caption{Assumed values and market inputs}\label{tab:assump}
+\begin{tabularx}{\textwidth}{@{}p{4.4cm}p{3.1cm}L@{}}
+\toprule
+Input & Value & Basis \\
+\midrule
+Cost per failed MW & \usd{0.44} & Lower bound calculated by Patel et al.~\cite{prometheus} for the 2022 London outage~\cite{google}: value of lost computing over 35 hours \\
+Capacity that fails at design temperature & 1\% & Assumed \\
+Capacity that fails at 3\,°C above it & 10\% & Assumed \\
+Work that can move to other hubs & 30\% & Assumed \\
+Spare capacity of a cool hub & 5\% & Assumed \\
+Extra loss from overload & 50\% & Assumed \\
+Cost of capital & 4.75\% & Solvency~II risk margin rate, to apply by 30 January 2027~\cite{solvency} \\
+Reinsurance price & 2.27 $\times$ expected loss & Average multiple of catastrophe bonds issued in the third quarter of 2026~\cite{artemis} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Model}
+
+\subsection{Heat at one hub}
+
+Let $T_{i,y,w}$ be the highest temperature at hub $i$ in week $w$ of year $y$. Summers have become warmer, so a linear trend is removed first:
+\begin{equation}
+X_{i,y,w} = T_{i,y,w} - (a_i + b_i\, y).
+\end{equation}
+The trend is added back at the level of the year that is simulated. Values of $X_i$ above a high threshold $\theta_i$, the 90\% quantile, follow a generalised Pareto distribution:
+\begin{equation}
+P(X_i - \theta_i > z \mid X_i > \theta_i) = \left(1 + \xi_i \frac{z}{\sigma_i}\right)^{-1/\xi_i}.
+\end{equation}
+Below the threshold the observed distribution is used. The result is a full distribution $F_i$ for each hub.
+
+\subsection{Link between hubs}
+
+The two versions of the model differ only here.
+\begin{itemize}
+\item \textbf{Version A, independent.} Each hub gets its own random number $u_i$ in each week.
+\item \textbf{Version B, linked.} The five numbers are drawn together from a $t$-copula, $(u_1,\dots,u_5) \sim C_{R,\nu}$. The matrix $R$ comes from Kendall's tau, and $\nu$ is chosen by maximum likelihood.
+\end{itemize}
+In both versions the temperature is $T_i = F_i^{-1}(u_i)$ plus the trend. Each hub therefore has the same heat in A and in B.
+
+\subsection{Failure and loss}
+
+The design temperature $D_i$ is the 1-in-50-year level estimated from 1980 to 2010 only, because many sites were designed with older climate data. Below $D_i$ nothing fails. Above it, the failed share of capacity is
+\begin{equation}
+p_i(T) = \frac{1}{1 + e^{-(\beta + \kappa (T - D_i))}}, \qquad T \ge D_i,
+\end{equation}
+with $\beta = -4.60$ and $\kappa = 0.80$, which gives 1\% at $D_i$ and 10\% at $D_i + 3$\,°C. With capacity $C_i$ and cost $c$ per failed MW, the weekly loss is
+\begin{equation}
+L = c\,Q, \qquad Q = \sum_{i=1}^{5} C_i\, p_i(T_i),
+\end{equation}
+where $Q$ is the failed capacity in MW. Weekly losses are added over the 13 weeks. The simulation covers 100{,}000 years. The 1-in-100-year loss is the 1{,}000th largest annual loss.
+
+\subsection{Overload between hubs}
+
+When a hub fails, part of its work can move to another hub. A cool hub can take it, but a hot hub has no spare capacity. This effect is known as a cascading failure~\cite{sre}. A second stage of the model includes it:
+\begin{equation}
+L = c\left[Q - \min(m\,Q, S) + \lambda \max(m\,Q - S, 0)\right].
+\end{equation}
+Here $m$ is the share of work that can move, $S$ the total spare capacity in MW and $\lambda$ the extra loss per MW that finds no space. The spare capacity of a hub falls to zero as its temperature rises from 5\,°C below design temperature to design temperature.
+
+\subsection{Insurance}
+
+Let $\bar L$ be the average annual loss and $L_{200}$ the 1-in-200-year loss. The premium for full cover is
+\begin{equation}\label{eq:prem}
+P = \bar L + r\,(L_{200} - \bar L),
+\end{equation}
+where $r$ is the cost of capital. A reinsurance layer pays the part of the annual loss between the 1-in-50 and the 1-in-200-year level of version B. Its price is the market multiple times its expected loss. The same contract is priced with the losses of A and of B.
+
+\section{Results}
+
+\subsection{Losses}
+
+Table~\ref{tab:loss} and Figure~\ref{fig:main} show the main result. The average loss is almost the same, but in version B losses are less frequent and larger. The 1-in-100-year loss rises from \usd{101} to \usd{164}, which is 61\% more, or a ratio of 1.61. When whole summers are resampled and the model is fitted again, the 90\% range of this ratio is 1.21 to 1.68.
+
+\begin{table}[ht]
+\centering\small
+\caption{Annual loss, USD million}\label{tab:loss}
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Stage & Version & Average & 1-in-10 & 1-in-50 & 1-in-100 & 1-in-200 \\
+\midrule
+Direct loss & A, independent & 14.8 & 36.7 & 77.6 & 101.4 & 130.8 \\
+Direct loss & B, linked & 14.9 & 41.1 & 116.0 & 163.5 & 214.4 \\
+With overload & A, independent & 10.3 & 25.7 & 54.3 & 71.0 & 91.6 \\
+With overload & B, linked & 12.3 & 29.4 & 110.4 & 166.8 & 232.3 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=\textwidth]{chart.png}
+\caption{Annual loss by return period, and the price of the same reinsurance layer with the losses of each version (direct loss)}\label{fig:main}
+\end{figure}
+
+Moving work between hubs lowers the average loss in version B by 17\%. It raises the 1-in-200-year loss by 8\%, because in the worst weeks the other hubs are hot too. Backup in another city helps in normal years and helps least when it is needed most.
+
+\subsection{Insurance}
+
+Table~\ref{tab:ins} shows how far each figure is too low if the hubs are linked but the insurer treats them as independent. The error is small for the premium of full cover, which depends mostly on the average loss. It is large for the reinsurance layer, which depends only on the bad years.
+
+\begin{table}[ht]
+\centering\small
+\caption{Insurance figures, USD million (direct loss)}\label{tab:ins}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & Priced with A & Priced with B & Too low by & 90\% range \\
+\midrule
+Premium for full cover & 20.3 & 24.4 & 17\% & 7 to 19\% \\
+Capital for a 1-in-200-year loss & 130.8 & 214.4 & 39\% & 17 to 44\% \\
+Reinsurance layer, 116 to 214 & 0.65 & 2.37 & 72\% & 27 to 91\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+These are model prices, not market quotes. They assume that the full cost of the outage is insured. In practice, usual business interruption cover pays only after physical damage, and a cooling failure alone generally does not count~\cite{ibm}. A policy that pays when the temperature passes a fixed level could close this gap.
+
+\section{Validation}
+
+\paragraph{Is the temperature data right?} For London, the monthly averages were compared with the readings of the Heathrow weather station~\cite{heathrow}. The correlation over 141 summer months is 0.99, and the warming trend is almost the same (0.58\,°C per decade in ERA5 and 0.60 at the station). ERA5 is about 2\,°C cooler. This difference is stable over time, and it has little effect on the model, because each design temperature is estimated from the same data. For Frankfurt, the hottest days fall on the same dates as at the airport station in 2019, 2025 and 2026, within 0.7\,°C~\cite{frankfurt}. The number of days above 30\,°C differs more in some years: 28 against 43 in 2018, and 33 against 22 in 2025.
+
+\paragraph{Do the hubs get hot together?} A week is called extreme for a hub if it is above the hub's own 95\% level. Table~\ref{tab:joint} compares the number of weeks with several extreme hubs to what each version expects. All four observed numbers are outside the 90\% range of version A and inside the range of version B.
+
+\begin{table}[ht]
+\centering\small
+\caption{Weeks with several extreme hubs, 1980 to 2026 (611 weeks). Expected number, with the 90\% range in brackets}\label{tab:joint}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Hubs extreme in the same week & Observed & Version A & Version B \\
+\midrule
+2 or more & 38 & 13.5 (9 to 19) & 39.6 (35 to 45) \\
+3 or more & 19 & 0.7 (0 to 2) & 20.6 (17 to 25) \\
+4 or more & 13 & 0.0 (0 to 0) & 9.9 (6 to 14) \\
+All 5 & 4 & 0.0 (0 to 0) & 3.2 (1 to 6) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Does the model predict later summers?} The model was also fitted on 1980 to 2010 and tested on 2011 to 2026. In the test years, 11 weeks had three or more extreme hubs. Version B expects 7 (90\% range 2 to 18) and version A expects 0.2 (0 to 2). For single hubs, the number of extreme weeks is inside the 90\% range for four of five hubs. London had 24 extreme weeks, just above its range of 4 to 23.
+
+\paragraph{Past heatwaves.} With the temperatures of July 2019, the model gives a loss of \usd{104}. This is a 1-in-104-year loss in version A and a 1-in-40-year loss in version B. For July 2022 it gives \usd{72}, with 3\% of capacity failing. The Uptime Institute expects that most data centres came through that heatwave without a major incident~\cite{uptime}, so the assumed failure curve may be too severe.
+
+\paragraph{Does a second method agree?} The comparison was repeated without the Pareto distribution and without the copula. Real weeks were drawn at random, for each hub separately or for all hubs together. The 1-in-100-year loss is then \usd{86} and \usd{157}, a ratio of 1.8. If the summers of 2025 and 2026 are left out of the main model, the ratio is 1.5. The conclusion does not depend on one method or on the latest summers.
+
+\paragraph{Simulation error.} With half the simulated years, the 1-in-100-year loss in version B changes by about 2\%.
+
+\section{Sensitivity}\label{sec:sens}
+
+Table~\ref{tab:sens} changes one assumption at a time. The loss amounts move a lot. The ratio between B and A stays between 1.50 and 1.63 for the direct loss. With overload it is between 1.69 and 3.50, and it depends mostly on how much work can move. The base case differs slightly from Table~\ref{tab:loss} (160 instead of 164, and 2.30 instead of 2.35), because this table uses 50{,}000 simulated years and Table~\ref{tab:loss} uses 100{,}000.
+
+\begin{table}[ht]
+\centering\small
+\caption{Sensitivity of the 1-in-100-year loss (50{,}000 simulated years)}\label{tab:sens}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & \multicolumn{2}{c}{Direct loss, USD million} & \multicolumn{2}{c}{Ratio B/A} \\
+\cmidrule(lr){2-3}\cmidrule(l){4-5}
+Case & A & B & Direct & With overload \\
+\midrule
+Base case & 101 & 160 & 1.59 & 2.30 \\
+Threshold at 85\% & 139 & 208 & 1.50 & 2.25 \\
+Threshold at 95\% & 104 & 164 & 1.57 & 2.24 \\
+Normal copula & 101 & 162 & 1.61 & 2.33 \\
+Failure curve halved & 52 & 81 & 1.58 & 2.15 \\
+Failure curve doubled & 194 & 313 & 1.61 & 2.46 \\
+Equal capacity in all hubs & 97 & 158 & 1.63 & 2.29 \\
+10\% of work can move & 101 & 160 & 1.59 & 1.69 \\
+50\% of work can move & 101 & 160 & 1.59 & 3.50 \\
+Spare capacity 2\% & 101 & 160 & 1.59 & 2.40 \\
+Spare capacity 10\% & 101 & 160 & 1.59 & 2.16 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The estimated $t$-copula has 50 degrees of freedom, so it is almost a normal copula. Here the choice between the two makes no real difference. What matters is that a link is included at all.
+
+\section{Warmer climate and waste heat}
+
+\subsection{Future losses}
+
+Two effects can raise the temperature at a data centre. The first is climate change. The model assumes that the trend of 1980 to 2026 continues to 2035 and 2050. The second is the heat that data centres release. A field study near data centres in Phoenix measured air that was about 0.8\,°C warmer downwind on average, and 2.2\,°C at most~\cite{sailor}. These two values are added to the temperature at the site.
+
+\begin{figure}[ht]
+\centering
+\includegraphics[width=.8\textwidth]{chart_future.png}
+\caption{1-in-100-year loss in version B if cooling is not upgraded}\label{fig:future}
+\end{figure}
+
+Figure~\ref{fig:future} shows the result. With 0.8\,°C of waste heat, the loss in today's climate rises from \usd{164} to \usd{289}. In 2035 it is \usd{445}. The ratio between B and A stays between 1.6 and 1.7 in all these cases. If cooling is built for 3\,°C more, the 2035 loss falls from \usd{445} to \usd{47}.
+
+\subsection{Cover for weather only}
+
+An insurer may want to cover the weather but not the heat that the owner produces. The loss can be split by running the same simulated weather with and without waste heat:
+\begin{equation}
+L_{\text{total}} = L_{\text{weather}} + L_{\text{waste heat}}.
+\end{equation}
+The insurer pays the first part and the owner keeps the second. Table~\ref{tab:weather} shows the result with 0.8\,°C of waste heat. In today's climate the average loss is \usd{31.9}. The insurer pays \usd{14.9} and the owner keeps \usd{17.0}, or 53\%. The premium for weather only is about half of the premium for all heat.
+
+\begin{table}[ht]
+\centering\small
+\caption{Cover with 0.8\,°C of waste heat, version B, USD million. Premiums follow equation~(\ref{eq:prem})}\label{tab:weather}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+ & \multicolumn{3}{c}{Weather only} & \multicolumn{3}{c}{All heat} & Kept by \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Climate & Average & 1-in-200 & Premium & Average & 1-in-200 & Premium & owner \\
+\midrule
+2026 & 14.9 & 214.4 & 24.4 & 31.9 & 366.0 & 47.7 & 53\% \\
+2035 & 28.3 & 333.8 & 42.8 & 57.0 & 549.4 & 80.4 & 50\% \\
+2050 & 75.9 & 664.5 & 103.8 & 139.5 & 997.4 & 180.2 & 46\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This cover gives the owner a reason to reduce waste heat. It also has a practical condition: the temperature must be measured away from the site, because a sensor near the building would record the waste heat too. The owner should know how much of the loss stays uninsured.
+
+\section{Future restrictions}\label{sec:rules}
+
+Rules for data centres are changing in the countries of the model, and more are planned. They can raise or lower the risk.
+
+\begin{itemize}
+\item \textbf{Germany.} New data centres must reuse a share of their energy: 10\% if they open from July 2026, 15\% from July 2027 and 20\% from July 2028. An amendment passed by the Bundestag on 10 December 2026 gives more time and more exceptions. It was not yet in force on 23 December~\cite{innobu}.
+\item \textbf{European Union.} In September 2026 the Commission presented a rating scheme for data centres and opened a consultation on minimum performance standards~\cite{ec}. A legislative proposal is planned for the second quarter of 2027~\cite{innobu}.
+\item \textbf{Ireland.} Since December 2025, new data centres above 1~MVA need their own generation or storage to get a grid connection~\cite{cru}.
+\end{itemize}
+
+The effect of such rules can be tested in the model. Table~\ref{tab:rules} uses the climate of 2035 with 0.8\,°C of waste heat. It assumes that waste heat at the site falls in proportion to the share that is reused, and it applies each rule to all five hubs. This is an illustration, because the German rule covers only new sites in Germany.
+
+\begin{table}[ht]
+\centering\small
+\caption{Effect of possible rules in 2035, version B, USD million}\label{tab:rules}
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Rule & Average loss & 1-in-100 loss & Premium & Change in 1-in-100 loss \\
+\midrule
+No new rules & 57.0 & 445 & 80.4 & \\
+20\% of waste heat reused & 49.7 & 402 & 71.1 & $-10\%$ \\
+50\% of waste heat reused & 40.4 & 344 & 58.9 & $-23\%$ \\
+Cooling built for 1\,°C more & 23.5 & 228 & 36.3 & $-49\%$ \\
+Cooling built for 2\,°C more & 8.7 & 107 & 15.1 & $-76\%$ \\
+20\% reused and cooling 1\,°C more & 20.2 & 203 & 31.7 & $-54\%$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A stronger cooling standard lowers the loss much more than a waste heat rule. Rules on efficiency and water could also work against safety. If they limit water cooling or spare cooling equipment, a site may have less reserve on the hottest days. The model does not include this effect.
+
+\section{Limits}
+
+\begin{itemize}
+\item \textbf{Losses cannot be validated.} No public loss data was found. The failure curve is an assumption and may be too severe. The cost per MW is a lower bound, because it leaves out penalties and the value of the customers' work. These two errors go in opposite directions.
+\item \textbf{The amounts are very uncertain.} With 47 summers, the 90\% range of the 1-in-100-year loss in version B is \usd{86} to \usd{529}. The ratios are more reliable than the amounts.
+\item \textbf{The hottest days may warm faster than the average.} This has been observed in Western Europe~\cite{vautard}. The model uses one trend for all summer days, so it may understate future extremes.
+\item \textbf{Local heat is smoothed.} ERA5 describes areas of about 25 to 30~km and can miss the hottest places in a city.
+\item \textbf{Weeks are independent of each other.} A real heatwave can last longer than one week.
+\item \textbf{Some causes are left out.} Humidity, water shortage and power grid failure are not modelled.
+\item \textbf{The waste heat values come from one desert city.} They are applied to all sites, although the study measured the effect only close to the data centres.
+\item \textbf{Capacity is fixed.} New data centres will increase the exposure.
+\end{itemize}
+
+\section{Conclusion}
+
+Treating data centre hubs as independent gives the right average loss and the wrong extreme loss. If the hubs are treated as independent, the 1-in-100-year loss is 38\% too low (\usd{101} instead of \usd{164}), the capital for a 1-in-200-year loss is 39\% too low, and the price of the reinsurance layer is 72\% too low. The temperature record supports the linked version.
+
+For an insurer, the practical message is to measure accumulation across cities, not only within one site. For an owner, better cooling reduces the risk more than any other measure tested here.
+
+Three steps would improve the model most: outage data from operators or insurers to replace the assumed failure curve, climate model output in place of a simple trend, and more hubs, such as Milan and Madrid.
+
+\begin{thebibliography}{99}\small
+\bibitem{aonprogram} Insurance Business (2026). \emph{Aon expands data centre insurance programme to US\$5bn amid capacity crunch}. 20 July 2026.
+\bibitem{aonaccum} Aon (2026). \emph{Managing accumulation risk in data centers}. 13 August 2026. \url{https://www.aon.com/en/insights/articles/data-center-accumulation-risk-management}
+\bibitem{uptime} Uptime Institute (2022). \emph{Extreme heat stress-tests European data centers -- again}. 27 July 2022. \url{https://journal.uptimeinstitute.com/extreme-heat-stress-tests-european-data-centers-again/}
+\bibitem{google} Google Cloud (2022). \emph{Incident report: cooling failure in europe-west2-a, 19 July 2022}. \url{https://status.cloud.google.com/incidents/fmEL9i2fArADKawkZAa2}
+\bibitem{prometheus} Patel, S., Kumar, P., et al. (no date). \emph{Prometheus: Toward resilient data centers through optimized cooling infrastructure}. Google and University of Pennsylvania. Accessed December 2026. \url{https://www.engineering.upenn.edu/~leebcc/documents/patel26-prometheus.pdf}
+\bibitem{paccou} Paccou, R. and Epelbaum, T. (2026). \emph{The repricing of compute: The economics of climate risk and resilience for AI-era capital}. Schneider Electric, June 2026.
+\bibitem{coles} Coles, S. (2001). \emph{An Introduction to Statistical Modeling of Extreme Values}. Springer.
+\bibitem{qrm} McNeil, A.~J., Frey, R. and Embrechts, P. (2015). \emph{Quantitative Risk Management}. Revised edition. Princeton University Press.
+\bibitem{era5} Hersbach, H., et al. (2020). The ERA5 global reanalysis. \emph{Quarterly Journal of the Royal Meteorological Society}, 146, 1999--2049.
+\bibitem{openmeteo} Open-Meteo. \emph{Historical Weather API}. \url{https://open-meteo.com/en/docs/historical-weather-api}
+\bibitem{heathrow} Met Office. \emph{Historic station data: Heathrow}. \url{https://www.metoffice.gov.uk/pub/data/weather/uk/climate/stationdata/heathrowdata.txt}
+\bibitem{frankfurt} hitze.jetzt. \emph{Frankfurt/Main: temperature history of the DWD station}. \url{https://hitze.jetzt/station/1420-frankfurt-main-hessen}
+\bibitem{cw} Cushman \& Wakefield (2026). \emph{European data centre capacity surpasses 12GW}. Press release, 25 September 2026.
+\bibitem{solvency} Forvis Mazars (2026). \emph{The Solvency II revision: global implications of a European recalibration}. \url{https://www.forvismazars.com/group/en/insights/latest-insights/solvency-ii-revision}
+\bibitem{artemis} Artemis (2026). \emph{Cat bond market keeps record pace after above-average Q3}. Catastrophe bond and ILS market report, Q3 2026.
+\bibitem{sre} Beyer, B., Jones, C., Petoff, J. and Murphy, N.~R. (eds.) (2016). \emph{Site Reliability Engineering}, chapter 22: Addressing cascading failures. O'Reilly. \url{https://sre.google/sre-book/addressing-cascading-failures/}
+\bibitem{ibm} Insurance Business (2026). \emph{The data centre risk that rarely triggers a damage-based policy}. 25 November 2026.
+\bibitem{sailor} Sailor, D.~J., Samareh Abolhassani, S. and Martin, E. (2026). Data center waste heat as an emerging urban thermal hazard: First field measurements of neighborhood-scale air temperature impacts. \emph{ASME Journal of Engineering for Sustainable Buildings and Cities}, 7(2), 024501. \url{https://doi.org/10.1115/1.4071922}
+\bibitem{innobu} Innobu (2026). \emph{EU minimum standards for data centres: three roles}. December 2026. \url{https://www.innobu.com/en/articles/eu-data-centre-minimum-standards-consultation-2026.html}
+\bibitem{ec} European Commission (2026). \emph{Commission enhances energy efficiency and sustainability of data centres in the EU}. Press release IP/26/1667, 21 September 2026.
+\bibitem{cru} Commission for Regulation of Utilities (2025). \emph{Large Energy Users Connection Policy}. Decision paper CRU/2025236, December 2025.
+\bibitem{vautard} Vautard, R., et al. (2023). Heat extremes in Western Europe increasing faster than simulated due to atmospheric circulation trends. \emph{Nature Communications}, 14, 6803.
+\end{thebibliography}
+\end{document}

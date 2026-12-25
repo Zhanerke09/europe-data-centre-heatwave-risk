@@ -1,0 +1,6 @@
+hub,latitude,longitude,capacity_mw,capacity_source
+Frankfurt,50.11,8.68,964,Assumed: equal split of remaining FLAPD capacity
+London,51.51,-0.59,1380,Cushman & Wakefield H1 2026
+Amsterdam,52.30,4.76,927,Cushman & Wakefield Q2 2026
+Paris,48.86,2.35,964,Assumed: equal split of remaining FLAPD capacity
+Dublin,53.32,-6.40,964,Assumed: equal split of remaining FLAPD capacity
